@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+	<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+	<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+	<uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+	<uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+	<!-- Only requested on demand, to create/remove .nomedia in "Manage hidden folders" on Android 11+ -->
+	<uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+
+	<queries>
+		<intent><action android:name="android.intent.action.VIEW" /><data android:mimeType="image/*" /></intent>
+		<intent><action android:name="android.intent.action.VIEW" /><data android:mimeType="video/*" /></intent>
+		<intent><action android:name="android.intent.action.EDIT" /><data android:mimeType="image/*" /></intent>
+	</queries>
+
+	<application
+		android:icon="@mipmap/ic_launcher"
+		android:label="@string/app_name"
+		android:requestLegacyExternalStorage="true"
+		android:enableOnBackInvokedCallback="true"
+		android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+
+		<activity
+			android:name=".MainActivity"
+			android:exported="true">
+			<intent-filter>
+				<action android:name="android.intent.action.MAIN" />
+				<category android:name="android.intent.category.LAUNCHER" />
+				<category android:name="android.intent.category.APP_GALLERY" />
+			</intent-filter>
+		</activity>
+
+		<activity android:name=".ImageActivity" android:exported="false" />
+		<activity android:name=".SettingsActivity" android:exported="false" />
+	</application>
+</manifest>

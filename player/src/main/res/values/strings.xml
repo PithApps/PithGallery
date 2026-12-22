@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+	<string name="app_name">Pith Media Player</string>
+	<string name="root_name">Videos</string>
+	<string name="empty">No videos here</string>
+	<string name="grant_hint">Tap here to allow access to your videos</string>
+	<string name="help_message">Tap a video to show or hide the controls. Double tap the left or right side to jump back or forward. Swipe sideways for the previous or next video, swipe up to close. Tap the times or long press the seek bar to go to a time.</string>
+	<string name="about_message">A small for usable media player for Android</string>
+	<string name="cols_videos">Videos</string>
+	<string name="group_folder">Folder</string>
+	<string name="new_video_folder_title">New folder (inside Movies)</string>
+	<string name="play">Play</string>
+	<string name="pause">Pause</string>
+	<string name="speed">Playback speed</string>
+	<string name="cant_play">This video cannot be played. Tap to open it with another app.</string>
+	<string name="go_to_time">Go to time</string>
+	<string name="go_to_time_hint">h:mm:ss, m:ss or seconds</string>
+	<string name="go_to_time_max">Video length: %1$s</string>
+	<string name="go_to_time_invalid">Enter a time such as 1:30</string>
+	<string name="p_length">Length</string>
+	<string name="n_playback">Playback</string>
+	<string name="n_playback_sum">Double tap, launcher icon</string>
+	<string name="s_skip">Double tap jump (seconds)</string>
+	<string name="s_skip_sum">How far a double tap goes back or forward</string>
+	<string name="skip_invalid">Enter a number from 1 to 3600</string>
+	<string name="s_hide_launcher">Hide from launcher</string>
+	<string name="s_hide_launcher_sum">May not work on all launchers</string>
+	<string name="s_default_group">Default grouping</string>
+	<string name="s_reset_video_fallback">Re-set fallback app for unsupported videos</string>
+</resources>
