@@ -17,6 +17,7 @@ import android.view.ScaleGestureDetector
 import android.view.View
 import android.widget.OverScroller
 import com.zariep.pithlib.theme.Palette
+import kotlin.math.abs
 
 class GalleryView(c: Context) : View(c) {
 
@@ -26,7 +27,11 @@ class GalleryView(c: Context) : View(c) {
 		fun onColsChanged(pictures: Boolean, n: Int)
 		fun onEmptyClick()
 		fun onCellLongPress(cell: Cell) {}
+		fun onRefresh() {}
 	}
+
+	// First visible cell and its offset, so it holds after columns or files change
+	class Position(val key: String, val offset: Float, val scroll: Float)
 
 	var host: Host? = null
 	var colors = Palette(0, 0, 0, 0, 0)
@@ -57,6 +62,13 @@ class GalleryView(c: Context) : View(c) {
 	private var total = 0f
 	private var scroll = 0f
 	private val scroller = OverScroller(c)
+	private var pending: Position? = null // restore waiting for the first layout
+
+	// swipe down to refresh
+	private var pull = 0f
+	private var pulling = false
+	private var gestureDecided = false
+	private var refreshing = false
 
 	private val d = c.resources.displayMetrics.density
 	private val gap = 2 * d
@@ -86,12 +98,26 @@ class GalleryView(c: Context) : View(c) {
 	})
 
 	private val gd = GestureDetector(c, object : GestureDetector.SimpleOnGestureListener() {
-		override fun onDown(e: MotionEvent): Boolean { scroller.forceFinished(true); return true }
+		override fun onDown(e: MotionEvent): Boolean {
+			scroller.forceFinished(true)
+			pull = 0f; pulling = false; gestureDecided = false
+			return true
+		}
 		override fun onScroll(e1: MotionEvent?, e2: MotionEvent, dx: Float, dy: Float): Boolean {
-			scrollBy(if (horizontal) dx else dy)
+			if (!gestureDecided) {
+				gestureDecided = true
+				// only a downward swipe that starts at the top (anywhere when scrolling sideways)
+				pulling = !picking && !refreshing && e2.pointerCount == 1 && dy < 0 && -dy > abs(dx) &&
+					(horizontal || scroll <= 0f)
+			}
+			if (pulling) {
+				pull = (pull - dy * 0.5f).coerceIn(0f, 96 * d)
+				invalidate()
+			} else scrollBy(if (horizontal) dx else dy)
 			return true
 		}
 		override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
+			if (pulling) return true
 			val max = maxScroll().toInt()
 			if (horizontal) scroller.fling(scroll.toInt(), 0, (-vx).toInt(), 0, 0, max, 0, 0)
 			else scroller.fling(0, scroll.toInt(), 0, (-vy).toInt(), 0, 0, 0, max)
@@ -146,10 +172,41 @@ class GalleryView(c: Context) : View(c) {
 		total = main + (if (horizontal) paddingRight else paddingBottom)
 		if (anchorCell in 0 until n) scroll = r[anchorCell * 4] - anchorOffset
 		scroll = scroll.coerceIn(0f, maxScroll())
+		pending?.let { apply(it) }
 		invalidate()
 	}
 
-	fun scrollToStart() { scroller.forceFinished(true); scroll = 0f; invalidate() }
+	fun scrollToStart() { scroller.forceFinished(true); pending = null; scroll = 0f; invalidate() }
+
+	// null = at the start
+	fun position(): Position? {
+		pending?.let { return it }
+		if (width == 0 || height == 0 || scroll <= 0f) return null
+		val i = lowerBound(scroll)
+		if (i >= cells.size) return null
+		return Position(cells[i].key, r[i * 4] - scroll, scroll)
+	}
+
+	fun restore(p: Position?) {
+		scrollToStart()
+		if (p == null) return
+		if (width == 0 || height == 0) pending = p else apply(p)
+	}
+
+	private fun apply(p: Position) {
+		pending = null
+		val i = cells.indexOfFirst { it.key == p.key }
+		scroll = (if (i >= 0) r[i * 4] - p.offset else p.scroll).coerceIn(0f, maxScroll())
+		invalidate()
+	}
+
+	fun startRefresh() { refreshing = true; invalidate() }
+
+	fun endRefresh() {
+		if (!refreshing) return
+		refreshing = false
+		invalidate()
+	}
 
 	private fun scrollBy(dv: Float) {
 		val old = scroll
@@ -208,6 +265,7 @@ class GalleryView(c: Context) : View(c) {
 				text.textAlign = Paint.Align.CENTER
 				canvas.drawText(emptyText, width / 2f, height / 2f, text)
 			}
+			drawRefresh(canvas)
 			return
 		}
 		val len = viewMain()
@@ -228,6 +286,28 @@ class GalleryView(c: Context) : View(c) {
 			i++
 		}
 		drawScrollbar(canvas, len)
+		drawRefresh(canvas)
+	}
+
+	private fun drawRefresh(canvas: Canvas) {
+		if (!refreshing && pull <= 0f) return
+		val trigger = 64 * d
+		val cx = width / 2f
+		val cy = if (refreshing) 40 * d else pull - 20 * d
+		paint.style = Paint.Style.FILL
+		paint.color = colors.bg2
+		canvas.drawCircle(cx, cy, 18 * d, paint)
+		paint.style = Paint.Style.STROKE
+		paint.strokeWidth = 2.5f * d
+		paint.color = if (refreshing || pull >= trigger) colors.accent else colors.fg
+		rc.set(cx - 9 * d, cy - 9 * d, cx + 9 * d, cy + 9 * d)
+		if (refreshing) {
+			val angle = (android.os.SystemClock.uptimeMillis() % 800) * 0.45f
+			canvas.drawArc(rc, angle, 270f, false, paint)
+			postInvalidateOnAnimation()
+		} else canvas.drawArc(rc, -90f, 330f * minOf(1f, pull / trigger), false, paint)
+		paint.style = Paint.Style.FILL
+		paint.strokeWidth = 0f
 	}
 
 	private fun drawHeader(canvas: Canvas, c: Cell) {
@@ -391,8 +471,19 @@ class GalleryView(c: Context) : View(c) {
 	override fun onTouchEvent(e: MotionEvent): Boolean {
 		if (e.actionMasked == MotionEvent.ACTION_DOWN) { dragMode = false; autoV = 0f; acc = 1f }
 		if (dragMode) { drag(e); return true }
+		if (e.actionMasked == MotionEvent.ACTION_POINTER_DOWN) { // a pinch never refreshes
+			pulling = false; gestureDecided = true; pull = 0f
+			invalidate()
+		}
 		sd.onTouchEvent(e)
 		if (!sd.isInProgress) gd.onTouchEvent(e)
+		if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) {
+			val go = pulling && e.actionMasked == MotionEvent.ACTION_UP && pull >= 64 * d
+			pulling = false
+			pull = 0f
+			invalidate()
+			if (go) host?.onRefresh()
+		}
 		return true
 	}
 

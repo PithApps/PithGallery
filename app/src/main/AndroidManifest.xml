@@ -31,7 +31,16 @@
 			</intent-filter>
 		</activity>
 
-		<activity android:name=".ImageActivity" android:exported="false" />
+		<!-- "Open with"  -->
+		<activity android:name=".ImageActivity" android:exported="true">
+			<intent-filter>
+				<action android:name="android.intent.action.VIEW" />
+				<category android:name="android.intent.category.DEFAULT" />
+				<data android:scheme="content" />
+				<data android:scheme="file" />
+				<data android:mimeType="image/*" />
+			</intent-filter>
+		</activity>
 		<activity android:name=".SettingsActivity" android:exported="false" />
 	</application>
 </manifest>

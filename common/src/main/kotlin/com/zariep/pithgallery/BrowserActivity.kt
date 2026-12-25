@@ -32,6 +32,12 @@ const val DONATE_URL = "https://ko-fi.com/itszariep"
 // The folder / picture grid shared by both apps
 abstract class BrowserActivity : ThemedActivity(), GalleryView.Host {
 
+	private companion object {
+		// Scroll position of each visited page
+		val positions = HashMap<String, GalleryView.Position>()
+	}
+	private var shownKey: String? = null // page currently in the grid
+
 	protected lateinit var sp: SharedPreferences
 	private val pal get() = p
 	override val prefs: SharedPreferences get() = Prefs.sp(this)
@@ -118,6 +124,18 @@ abstract class BrowserActivity : ThemedActivity(), GalleryView.Host {
 		out.putStringArrayList("pd", ArrayList(path.map { it.dir ?: "" }))
 		out.putStringArrayList("pl", ArrayList(path.map { it.label }))
 		out.putInt("pi", index)
+		savePosition() // survives rotation and theme changes
+	}
+
+	override fun onDestroy() {
+		if (isFinishing) positions.clear()
+		super.onDestroy()
+	}
+
+	private fun savePosition() {
+		val key = shownKey ?: return
+		val pos = grid.position()
+		if (pos == null) positions.remove(key) else positions[key] = pos
 	}
 
 	override fun onResume() {
@@ -220,6 +238,7 @@ abstract class BrowserActivity : ThemedActivity(), GalleryView.Host {
 
 	private fun go(i: Int) {
 		if (i == index) return
+		savePosition()
 		grid.clearSelection()
 		if (bar.searching) stopSearch(false)
 		index = i
@@ -228,6 +247,7 @@ abstract class BrowserActivity : ThemedActivity(), GalleryView.Host {
 	}
 
 	private fun push(n: Node) {
+		savePosition()
 		grid.clearSelection()
 		if (bar.searching) stopSearch(false)
 		while (path.size > index + 1) path.removeAt(path.size - 1)
@@ -238,13 +258,18 @@ abstract class BrowserActivity : ThemedActivity(), GalleryView.Host {
 	}
 
 	protected fun resetPath() {
+		savePosition()
 		path.clear(); path.add(Node(null, getString(rootName))); index = 0
 		grid.clearSelection()
 		updateBar()
 		refresh(false, true)
 	}
 
-	private fun startSearch() { bar.startSearch() }
+	private fun startSearch() {
+		savePosition()
+		shownKey = null
+		bar.startSearch()
+	}
 
 	private fun stopSearch(reload: Boolean = true) {
 		query = ""
@@ -278,6 +303,7 @@ abstract class BrowserActivity : ThemedActivity(), GalleryView.Host {
 		val my = ++gen
 		val node = path[index]
 		val o = options(node)
+		val key = if (o.query.isBlank()) "${o.mode}|${node.dir ?: ""}" else null
 		val app = applicationContext
 		val perm = hasPerm()
 		Thread {
@@ -286,11 +312,11 @@ abstract class BrowserActivity : ThemedActivity(), GalleryView.Host {
 				App.dirty = false
 			}
 			val b = Browse.build(source(Index.items), node, o)
-			ui.post { if (my == gen && !isDestroyed) show(b, o.pins, perm, resetScroll) }
+			ui.post { if (my == gen && !isDestroyed) show(b, o.pins, perm, resetScroll, key) }
 		}.start()
 	}
 
-	private fun show(b: Built, pins: Set<String>, perm: Boolean, resetScroll: Boolean) {
+	private fun show(b: Built, pins: Set<String>, perm: Boolean, resetScroll: Boolean, key: String?) {
 		built = b
 		grid.pins = pins
 		grid.emptyText = when {
@@ -299,8 +325,19 @@ abstract class BrowserActivity : ThemedActivity(), GalleryView.Host {
 			else -> ""
 		}
 		grid.cells = b.cells
-		if (resetScroll) grid.scrollToStart()
+		// keep scroll
+		if (key == null) { if (resetScroll) grid.scrollToStart() }
+		else if (resetScroll || key != shownKey) grid.restore(positions[key])
+		shownKey = key
+		grid.endRefresh()
 		onShown(perm)
+	}
+
+	override fun onRefresh() {
+		grid.startRefresh()
+		Thumbs.clear()
+		App.dirty = true
+		refresh(true)
 	}
 
 	// grid callbacks //
@@ -326,6 +363,7 @@ abstract class BrowserActivity : ThemedActivity(), GalleryView.Host {
 		val pm = PopupMenu(this, bar.more)
 		val folder = path[index].dir != null
 		pm.menu.add(0, if (folder) R.string.search_in_folder else R.string.search, 0, if (folder) R.string.search_in_folder else R.string.search)
+		pm.menu.add(0, R.string.refresh, 0, R.string.refresh)
 		pm.menu.add(0, R.string.group_by, 0, R.string.group_by)
 		pm.menu.add(0, R.string.columns, 0, R.string.columns)
 		pm.menu.add(0, R.string.show_hidden, 0, R.string.show_hidden).apply { isCheckable = true; isChecked = showHidden }
@@ -338,6 +376,7 @@ abstract class BrowserActivity : ThemedActivity(), GalleryView.Host {
 		pm.setOnMenuItemClickListener { m ->
 			when (m.itemId) {
 				R.string.search, R.string.search_in_folder -> startSearch()
+				R.string.refresh -> onRefresh()
 				R.string.group_by -> pickGroup(folder)
 				R.string.columns -> Dialogs.columns(this, grid.colsP, grid.colsD, columnsTitle) { p, f ->
 					sp.edit().putInt(Prefs.COLS_PIC, p).putInt(Prefs.COLS_DIR, f).apply()

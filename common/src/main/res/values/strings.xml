@@ -63,6 +63,7 @@
 	<string name="theme_light">Light</string>
 	<string name="theme_dark">Dark</string>
 	<string name="hdr_colors">Colors</string>
+	<string name="refresh">Refresh</string>
 	<string name="s_color_bg">Background</string>
 	<string name="s_color_bg2">Bars and cards</string>
 	<string name="s_color_fg">Text and icons</string>

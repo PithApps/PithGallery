@@ -5,6 +5,7 @@ import android.app.AlertDialog
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.ResolveInfo
+import android.os.Build
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -77,7 +78,10 @@ object Apps {
 
 	fun openWith(a: Activity, m: Item) {
 		val i = viewIntent(m) ?: return unavailable(a)
-		a.startActivity(Intent.createChooser(i, a.getString(R.string.open_with)))
+		val chooser = Intent.createChooser(i, a.getString(R.string.open_with))
+		if (Build.VERSION.SDK_INT >= 24) chooser.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS,
+			arrayOf(ComponentName(a, a.javaClass)))
+		a.startActivity(chooser)
 	}
 
 	fun setAs(a: Activity, m: Item) {
